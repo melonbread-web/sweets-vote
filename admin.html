@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>投票管理</title><style>
+body{font-family:system-ui,"Noto Sans JP",sans-serif;background:#fff8f3;color:#342b2b;margin:0;padding:24px 14px}
+main{max-width:760px;margin:auto}h1{color:#8c4c42}.box{background:white;border:1px solid #f0ddd4;border-radius:16px;padding:18px;margin:14px 0}
+input{padding:12px;border:1px solid #d9c6bd;border-radius:9px;width:100%;box-sizing:border-box;margin:6px 0 12px}
+button{background:#a95e52;color:white;border:0;border-radius:10px;padding:12px 18px;font-weight:bold;cursor:pointer;margin:4px 0}
+li{padding:8px 0;border-bottom:1px solid #f2e7e1}.muted{color:#887a74;font-size:13px}.bar{height:10px;background:#f2e7e1;border-radius:20px;overflow:hidden}.fill{height:100%;background:#b66b5e}
+#results{padding-left:24px}
+</style></head><body><main>
+<h1>🔐 投票管理画面</h1>
+<div class="box"><p>管理者のメールアドレスとパスワードでログインしてください。</p>
+<input id="email" type="email" placeholder="管理者メールアドレス" autocomplete="username">
+<input id="password" type="password" placeholder="パスワード" autocomplete="current-password">
+<button id="login">ログインして集計を見る</button><button id="logout">ログアウト</button>
+<div id="status" class="muted">Firebase設定と管理者アカウントの登録が必要です。</div></div>
+<div class="box"><h2>投票結果</h2><p id="total">投票数：-</p><ol id="results"></ol></div>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js";
+import {getAuth,signInWithEmailAndPassword,signOut,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
+import {getFirestore,collection,getDocs,query,orderBy} from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
+const firebaseConfig={apiKey:"AIzaSyACliFkD5j4UDB-azG_r72KZKGN01pT2CY",authDomain:"sweets-ryukogo.firebaseapp.com",projectId:"sweets-ryukogo",appId:"1:843799565401:web:ecdde5b90d6bc1327a0d48"};
+const candidates=["あり","なし","月見堂","薬学４姉妹（やく４）","おだんやき","ヤニーズ","ワン・ツー・スイーツ！","スイーツネーム","ダイソー","まじかみ","かーいそっ","ホットケーキミックス","まじで？冗談抜きで？","いったんね"];
+const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app),$=id=>document.getElementById(id);
+$("login").onclick=async()=>{try{await signInWithEmailAndPassword(auth,$("email").value,$("password").value);await load();}catch(e){$("status").textContent="ログインまたは集計に失敗しました："+e.message;}};
+$("logout").onclick=async()=>{await signOut(auth);$("status").textContent="ログアウトしました。";$("results").innerHTML="";$("total").textContent="投票数：-";};
+onAuthStateChanged(auth,user=>{if(!user){$("results").innerHTML="";$("total").textContent="投票数：-";}});
+async function load(){
+ try{
+  const snap=await getDocs(query(collection(db,"votes"),orderBy("createdAt")));
+  const counts=Array(14).fill(0);
+  snap.forEach(d=>{(d.data().choices||[]).forEach(i=>{if(Number.isInteger(i)&&i>=0&&i<14)counts[i]++;});});
+  $("total").textContent=`投票数：${snap.size}人`;
+  const sorted=candidates.map((name,i)=>({name,count:counts[i]})).sort((a,b)=>b.count-a.count);
+  $("results").innerHTML="";
+  sorted.forEach(item=>{const li=document.createElement("li");li.textContent=`${item.name}：${item.count}票`;const bar=document.createElement("div");bar.className="bar";const fill=document.createElement("div");fill.className="fill";fill.style.width=(snap.size?item.count/snap.size*100:0)+"%";bar.append(fill);li.append(bar);$("results").append(li);});
+  $("status").textContent="集計を更新しました。";
+ }catch(e){$("status").textContent="集計を読み込めません："+e.message;}
+}
+</script></main></body></html>

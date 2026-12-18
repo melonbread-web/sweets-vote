@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>スイーツネーム投票</title>
+<style>
+:root{font-family:system-ui,-apple-system,"Noto Sans JP",sans-serif;color:#342b2b;background:#fff8f3}
+*{box-sizing:border-box}body{margin:0;padding:24px 14px}.wrap{max-width:720px;margin:auto}
+header{text-align:center;margin:10px 0 24px}h1{font-size:clamp(26px,5vw,36px);margin:0 0 8px;color:#8c4c42}
+.sub{color:#806e68}.panel{background:white;border:1px solid #f0ddd4;border-radius:18px;padding:20px;margin:16px 0;box-shadow:0 5px 18px #8c4c4210}
+label{display:block;font-weight:700;margin-bottom:8px}input[type=text]{width:100%;padding:13px;border:1px solid #d9c6bd;border-radius:10px;font:inherit}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}
+.choice{display:flex;gap:10px;align-items:center;border:1px solid #eadbd4;padding:13px;border-radius:12px;cursor:pointer}
+.choice input{width:18px;height:18px;accent-color:#b66b5e}.choice.selected{border-color:#b66b5e;background:#fff3ee}
+button{border:0;border-radius:12px;padding:14px 18px;font:inherit;font-weight:700;cursor:pointer;background:#a95e52;color:white;width:100%}
+button:disabled{opacity:.45;cursor:not-allowed}.muted{font-size:13px;color:#897a74}.status{padding:12px;border-radius:10px;background:#f8eee9;margin-top:12px;white-space:pre-wrap}
+.counter{font-weight:700;color:#a95e52;margin:8px 0 14px}.hidden{display:none}
+</style>
+</head>
+<body><main class="wrap">
+<header><h1>🍰 スイーツネーム投票</h1><div class="sub">14個の候補から、異なる4つを選んで投票！</div></header>
+<section class="panel" id="entry">
+<label for="sweetName">あなたのスイーツネーム</label>
+<input id="sweetName" type="text" maxlength="40" autocomplete="nickname" placeholder="スイーツネームを入力">
+<p class="muted">同じスイーツネームでの投票は1回までです。</p>
+</section>
+<section class="panel">
+<h2>投票先を4つ選んでください</h2>
+<div class="counter" id="counter">選択数：0 / 4</div>
+<div class="grid" id="choices"></div>
+</section>
+<button id="voteBtn" disabled>この4つに投票する</button>
+<div class="status" id="status" role="status">スイーツネームを入力し、候補を4つ選んでください。</div>
+<p class="muted">投票後の変更・取り消しはできません。</p>
+</main>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js";
+import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
+import { getFirestore, doc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyACliFkD5j4UDB-azG_r72KZKGN01pT2CY",
+  authDomain: "sweets-ryukogo.firebaseapp.com",
+  projectId: "sweets-ryukogo",
+  appId: "1:843799565401:web:ecdde5b90d6bc1327a0d48"
+};
+
+const candidates = [
+"あり","なし","月見堂","薬学４姉妹（やく４）","おだんやき","ヤニーズ",
+"ワン・ツー・スイーツ！","スイーツネーム","ダイソー","まじかみ","かーいそっ",
+"ホットケーキミックス","まじで？冗談抜きで？","いったんね"
+];
+const $ = id => document.getElementById(id);
+const selected = new Set();
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+
+function normalizeName(value){
+  return value.trim().normalize("NFKC").replace(/\s+/g," ").toLowerCase();
+}
+function safeDocId(value){
+  return encodeURIComponent(normalizeName(value));
+}
+candidates.forEach((name,i)=>{
+  const label=document.createElement("label"); label.className="choice";
+  const input=document.createElement("input"); input.type="checkbox"; input.value=String(i);
+  input.addEventListener("change",()=>{
+    if(input.checked && selected.size>=4){input.checked=false;return;}
+    input.checked?selected.add(i):selected.delete(i);
+    label.classList.toggle("selected",input.checked); update();
+  });
+  label.append(input,document.createTextNode(name)); $("choices").append(label);
+});
+function update(){
+  $("counter").textContent=`選択数：${selected.size} / 4`;
+  $("voteBtn").disabled=!(normalizeName($("sweetName").value).length>0 && selected.size===4);
+}
+$("sweetName").addEventListener("input",update);
+$("voteBtn").addEventListener("click",async()=>{
+  const name=$("sweetName").value.trim(), key=normalizeName(name), voteId=safeDocId(name);
+  const choices=[...selected].sort((a,b)=>a-b);
+  if(!key || choices.length!==4)return;
+  $("voteBtn").disabled=true; $("status").textContent="投票を送信しています…";
+  try{
+    if(firebaseConfig.apiKey==="YOUR_API_KEY") throw new Error("先にFirebaseの設定を入力してください。READMEを確認してください。");
+    const credential=await signInAnonymously(auth);
+    const voteRef=doc(db,"votes",voteId);
+    // 読み取り権限を参加者に与えず、create専用ルールで二重登録を拒否します。
+    await setDoc(voteRef,{
+      sweetName:name,
+      normalizedName:voteId,
+      choices,
+      uid:credential.user.uid,
+      createdAt:serverTimestamp()
+    });
+    $("status").textContent="投票が完了しました！ご参加ありがとうございます。";
+    $("entry").classList.add("hidden"); $("choices").classList.add("hidden");
+    $("counter").textContent="投票完了"; $("voteBtn").classList.add("hidden");
+  }catch(e){
+    const message = e.code==="permission-denied"
+      ? "このスイーツネームは投票済みか、入力内容を確認してください。"
+      : (e.message||"投票できませんでした。設定や通信を確認してください。");
+    $("status").textContent=message;
+    $("voteBtn").disabled=false;
+  }
+});
+</script></body></html>
